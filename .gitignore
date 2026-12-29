@@ -1,0 +1,14 @@
+# large downloads and working files; pipe/fetch.py gets them again
+data/
+out/
+.venv/
+__pycache__/
+.DS_Store
+# first one-block test
+/site/
+/build_block.py
+/fetch_block.py
+# unbundled tiles; pipe/pack.py bundles them into site_pub/
+site_all/p/
+site_all/t/
+site_all/w/
