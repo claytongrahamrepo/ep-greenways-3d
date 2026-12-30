@@ -1,6 +1,6 @@
 # Greenway 3D
 
-**Concept only. This is not a city proposal or an engineering design.** A 3D view of East Providence's planned neighborhood greenways, showing treatments in the style of Minneapolis, Montréal, Portland and Boston, with rough costs.
+**Concept only. This is not a city proposal or an engineering design.** A 3D view of East Providence's planned neighborhood greenways, showing treatments in the style of Minneapolis, Montréal, Portland and Somerville, with rough costs.
 
 **Open it here: https://claytongrahamrepo.github.io/ep-greenways-3d/** (works on computers and phones, no account needed)
 

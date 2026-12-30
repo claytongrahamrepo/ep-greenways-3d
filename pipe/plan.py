@@ -1,6 +1,6 @@
 """Place each city's treatments on every leg from measured widths, junctions and driveway gaps -> site_all/p/<id>.json, site_all/legs.json; also backdrop tiles."""
 import sys; sys.path.insert(0,'pipe'); from common import *
-import base64,re
+import base64,re,math
 from scipy import ndimage as nd
 from shapely.ops import unary_union
 from shapely import distance,points
@@ -19,7 +19,7 @@ FIX={   # curbs the detector missed, read off the aerial: id -> side -> [(statio
 U=dict(hump=(1e3,1e4),raised=(5e3,3e4),bulb=(5e3,15e4),post=(500,5e3),cross=(500,15e3),refuge=(5e4,5e5),sign=(500,1500),paint=(15,15),contra=(5e4,5e5),  # [72] [60] [49] [66] [43] [48] [68] [39, per sq ft] [63, per mile]
        circle=(1e4,5e4))   # not in the toolkit: uses the chicane card [69] as a stand-in
 CR=gpd.read_file('../data/crashes_ep_2021_2025.geojson').to_crs(32130); CX=np.c_[CR.geometry.x-OX,CR.geometry.y-OY]
-CITY=['Minneapolis','Montreal','Portland','Boston']; idx=[]; MPM=4.47*60
+CITY=['Minneapolis','Montreal','Portland','Somerville']; idx=[]; MPM=4.47*60
 def spaces(p,ow,m):
     "most curb spaces the treatment could take: 20 ft of full-height curb each, away from driveways and corners"
     cb=curb(m); n=0
@@ -81,7 +81,7 @@ for _,r in L.iterrows():
             for i in range(n):
                 c=(lo+hi)/2 if n==1 else lo+(hi-lo)*(i+.5)/n; win=min(12,(hi-lo)/2/n); cand=np.arange(c-win,c+win+.1,1.); out.append(round(float(max(cand,key=lambda s:score(s)-.25*abs(s-c))),1))
         return out
-    def bikes(gap,both=True,off=.5):
+    def bikes(gap,both=True,off=.5,con=False):   # con: bikes go both ways on one-way streets
         o=[]
         for a,b in blocks:
             if b-a<24: continue
@@ -89,7 +89,7 @@ for _,r in L.iterrows():
             for i in range(n):
                 s=a+(b-a)*(i+.5)/n
                 for d in(1,-1):
-                    q=s-d*6; w=isow(q)
+                    q=s-d*6; w=None if con else isow(q)
                     if w and w[2]!=d: continue
                     e=er(q) if d>0 else el(q); t=-d*e*off if not w else 0; o.append([round(q,1),round(t,2),d])
         return o
@@ -135,19 +135,26 @@ for _,r in L.iterrows():
     P['Montreal']['line']=ln
     # --- Portland: closer speed bumps, sharrows, wayfinding, crosswalks and refuges at busy streets
     P['Portland']=dict(hump=humps(75,4),bikes=bikes(60),cross=[round(j['s']+j['h']+3,1) for j in (minor4[::2] if len(minor4)>1 else minor4) if j['s']+j['h']+5<f.L],refuge=[1])
-    # --- Boston: 20 mph signs, humps, raised crosswalks, corners kept clear with posts
-    rb=[]
-    for j in sorted([j for j in J if j['mid'] and not j['end']]+minor4+tee,key=lambda j:(not j['mid'],not j['four'],j['s'])):
-        s=j['s']+j['h']+5.5
-        if s<f.L-10 and all(abs(s-x)>180 for x in rb): rb.append(round(s,1))
+    # --- Somerville "neighborway": humps every 200 ft, corners kept clear 20 ft (30 ft and posts at busier streets), a few small circles, one street mural, purple signs and bike markings.
+    # From somervillema.gov/trafficcalming, voice.somervillema.gov/glen-street-neighborway and MAPC's neighborways case study. Raised crosswalks are left out: the city builds them mostly in full reconstructions.
+    cs=[]
+    for j in minor4:
+        rad=min(2.4,wid(j['s'])/2-2.35)
+        if rad>=1.4 and j['h']>=3.6 and not isow(j['s']) and (not cs or j['s']-cs[-1][0]>250): cs.append([round(j['s'],1),round((el(j['s'])-er(j['s']))/2,2),round(rad,2)])
+    if len(minor4)==1: cs=[]
+    fr=[j for j in minor4 if all(abs(j['s']-c[0])>30 for c in cs)]; mu=[]
+    if fr and f.L>150: j=min(fr,key=lambda j:abs(j['s']-f.L/2)); mu=[[round(j['s'],1),round((el(j['s'])-er(j['s']))/2,2),round(min(4.2,wid(j['s'])/2-.3,j['h']+.6),2)]]
     day=[]
-    for j in minor4+tee:
+    for j in J:
+        gate=j['busy'] or j['mid']; ln_=9.1 if gate else 6.1
         for sd in(1,-1):
             if not(j['L'] if sd>0 else j['R']): continue
             for q in(1,-1):
-                a=j['s']+q*(j['h']+1.8); b=a+q*6.1; e=el(a) if sd>0 else er(a)
-                if 3<min(a,b) and max(a,b)<f.L-3 and e>3.6 and all(abs((a+b)/2-x)>6.6 for x in rb) and not(isow(a) and sd==isow(a)[2]): day.append([round(min(a,b),1),round(max(a,b),1),sd])
-    P['Boston']=dict(hump=clear(humps(90,3),rb,28),raised=rb,day=day,bikes=bikes(130))
+                a=j['s']+q*(j['h']+1.8); b=a+q*ln_
+                if not(3<min(a,b) and max(a,b)<f.L-3): continue
+                e=el(a) if sd>0 else er(a)
+                if e>3.6 and all(abs((a+b)/2-k['s'])>k['h']+ln_/2 for k in J if k is not j) and all(d[2]!=sd or min(a,b)>d[1] or max(a,b)<d[0] for d in day): day.append([round(min(a,b),1),round(max(a,b),1),sd,int(gate)])
+    P['Somerville']=dict(hump=humps(61,5),circle=cs,mural=mu,day=day,bikes=bikes(85,con=True))
     # wayfinding: next real cross streets and the far end
     far=lambda s,d:[(abs(j['s']-s),n) for j in (J if d>0 else J[::-1]) for n in j['names'][:1] if (j['s']-s)*d>40 and (j['cls']>=2 or j['end'])]
     sg=[]
@@ -177,9 +184,9 @@ for _,r in L.iterrows():
         p=P[c]; q={}; add=lambda k,n,u:q.__setitem__(k,(q.get(k,(0,0))[0]+n*U[u][0],q.get(k,(0,0))[1]+n*U[u][1])) if n else None
         add('humps',len(p.get('hump',[])),'hump'); add('raised',len(p.get('raised',[])),'raised'); add('curb',len(p.get('bulb',[])),'bulb'); add('circles',len(p.get('circle',[])),'circle'); add('corners',len(p.get('day',[])),'post'); add('posts',len(p.get('divert',[])),'post')
         add('crossings',len(p.get('cross',[]))+xc,'cross'); add('islands',isl if p.get('refuge') else 0,'refuge'); add('signs',len(sg)+2*len(p.get('circle',[])),'sign')
-        sf=len(p.get('bikes',[]))*15+len(p.get('emblem',[]))*92+sum(b-a for a,b,_ in p.get('line',[]))*.56*10.764; add('paint',sf,'paint')
-        if ML>60: add('contraflow',ML/1609 if c=='Montreal' else ML/1609*.05,'contra')
-        cost[c]=q; park[c]=spaces(p,ow if ML>60 else [],m)
+        sf=len(p.get('bikes',[]))*(70 if c=='Somerville' else 15)+sum(math.pi*x[2]**2*10.764 for x in p.get('mural',[]))+len(p.get('emblem',[]))*92+sum(b-a for a,b,_ in p.get('line',[]))*.56*10.764; add('paint',sf,'paint')
+        if ML>60 and c!='Somerville': add('contraflow',ML/1609 if c=='Montreal' else ML/1609*.05,'contra')
+        cost[c]=q; park[c]=spaces(p,ow if ML>60 and c!='Somerville' else [],m)
         z=sorted([0.,f.L]+p.get('hump',[])+p.get('raised',[])+[x[0] for x in p.get('circle',[])]+[x[0] for x in p.get('divert',[])]); gap[c]=round(max(b-a for a,b in zip(z,z[1:]))*3.281)
     ks,kt_=f.st(CX); near=(np.abs(kt_)<14)&(ks>0)&(ks<f.L)&(np.hypot(*(CX-f.xy(np.clip(ks,0,f.L),0)).T)<14); bz=np.zeros(len(CX),bool)
     for j in J:

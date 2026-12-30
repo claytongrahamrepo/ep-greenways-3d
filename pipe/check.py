@@ -14,6 +14,12 @@ for p in sorted(glob.glob('site_all/p/*.json')):
         for s,t,q in P.get('circle',[]):
             w=min(e(s)-t,r(s)+t)-q
             if w<2.2: say(c,'circle lane',round(w,2)); bad+=1
+        for s,t,q in P.get('mural',[]):
+            if q>min(e(s)-t,r(s)+t): say(c,'mural over curb',s); bad+=1
+            if any(abs(s-x[0])<20 for x in P.get('circle',[])): say(c,'mural at circle',s); bad+=1
+        for a,b,sd,*_ in P.get('day',[]):
+            if not 0<a<b<d['L']: say(c,'corner off end',a,b); bad+=1
+            if any(a<j['s']<b for j in d['J'] if j['L' if sd>0 else 'R']): say(c,'corner across junction',a,b); bad+=1
         for a,b,sd,dep in P.get('bulb',[]):
             w=e((a+b)/2)+r((a+b)/2)-dep*(2 if any(x[2]==-sd and abs(x[0]-a)<6 for x in P['bulb']) else 1)
             if w<3.3: say(c,'bulb leaves',round(w,2)); bad+=1
