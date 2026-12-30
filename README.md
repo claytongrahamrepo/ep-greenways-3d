@@ -2,7 +2,9 @@
 
 **Concept only. This is not a city proposal or an engineering design.** A 3D view of East Providence's planned neighborhood greenways, showing treatments in the style of Minneapolis, Montréal, Portland and Boston, with rough costs.
 
-To look at it, download this repository, run `python3 -m http.server -d site_pub` in its folder, and open http://localhost:8000. Opening `index.html` directly won't work.
+**Open it here: https://claytongrahamrepo.github.io/ep-greenways-3d/** (works on computers and phones, no account needed)
+
+To run your own copy, download this repository, run `python3 -m http.server -d site_pub` in its folder, and open http://localhost:8000. Every push to `main` updates the website (`.github/workflows/pages.yml`).
 
 Sources: RIGIS aerial photos (spring 2026), USGS laser scan (2022), OpenStreetMap contributors, and the city's Bicycle and Pedestrian Plan and Safety Action Plan. The viewer uses three.js (MIT license).
 
@@ -22,5 +24,3 @@ Run in this order with `.venv/bin/python -W ignore`:
 8. `pipe/pack.py`: bundles everything into `site_pub/`, which is what goes online.
 
 Limits: treatments are concepts placed by rule. Not checked: traffic counts, truck turning, drainage, hydrants, fire access. Street widths are measured automatically; curbs on 11 streets were set by hand (`FIX` in `pipe/plan.py`). House colors, siding, windows, doors, branches and wires are made up (`site_all/lib/scene.js`). Some parked cars and poles are missed. Costs are for ranking streets, not budgets: no design or contingency, traffic circles use the chicane price.
-
-Online copy (private artifact): https://claude.ai/artifact/HMpXaU7BQquAZYpMbApDBC
